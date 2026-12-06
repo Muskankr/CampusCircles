@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model CampusGate {
+  id           String   @id @default(cuid())
+  campusName   String
+  hostelName   String
+  gateLabel    String
+  landmark     String
+  walkTimeMins Int      @default(3)
+  isSample     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  circles      Circle[]
+}
+
+model Circle {
+  id              String           @id @default(cuid())
+  code            String           @unique
+  title           String
+  mealType        String           // LUNCH | SNACKS | DINNER | LATE_NIGHT
+  hostelGateId    String
+  hostelGate      CampusGate       @relation(fields: [hostelGateId], references: [id])
+  restaurantId    String
+  restaurantName  String
+  cuisine         String
+  captainName     String
+  status          String           @default("OPEN") // OPEN | LOCKED
+  orderStage      String           @default("COLLECTING") // COLLECTING | BATCH_LOCKED | SIMULATED_SYNCED | PREPARING | OUT_FOR_DELIVERY | AT_GATE | COMPLETED
+  cutoffAt        DateTime
+  minParticipants Int              @default(2)
+  targetBudget    Int              @default(600)
+  baseDeliveryFee Int              @default(49)
+  platformFee     Int              @default(10)
+  packagingFee    Int              @default(15)
+  taxRateBps      Int              @default(500) // 500 bps = 5%
+  isSample        Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  members         CircleMember[]
+  items           CircleCartItem[]
+
+  @@index([status, cutoffAt])
+  @@index([hostelGateId])
+}
+
+model CircleMember {
+  id          String           @id @default(cuid())
+  circleId    String
+  circle      Circle           @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  displayName String
+  roomNumber  String
+  role        String           @default("MEMBER") // CAPTAIN | MEMBER
+  upiHandle   String?
+  settled     Boolean          @default(false)
+  pickedUp    Boolean          @default(false)
+  joinedAt    DateTime         @default(now())
+  items       CircleCartItem[]
+
+  @@index([circleId])
+}
+
+model CircleCartItem {
+  id         String       @id @default(cuid())
+  circleId   String
+  circle     Circle       @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  memberId   String
+  member     CircleMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  menuItemId String
+  itemName   String
+  category   String       @default("Mains")
+  isVeg      Boolean      @default(true)
+  unitPrice  Int
+  quantity   Int          @default(1)
+  notes      String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([circleId, memberId, menuItemId])
+  @@index([circleId])
+  @@index([memberId])
+}
