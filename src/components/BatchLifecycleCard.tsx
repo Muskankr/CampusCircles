@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useState } from "react";
 import {
   Check,
@@ -36,56 +37,56 @@ const STAGES: Array<{
   description: string;
   icon: typeof ShoppingBag;
 }> = [
-  {
-    key: "COLLECTING",
-    label: "Collecting Items",
-    shortLabel: "Collecting",
-    description: "Hostelmates are adding dishes before the cutoff timer.",
-    icon: ShoppingBag,
-  },
-  {
-    key: "BATCH_LOCKED",
-    label: "Batch Locked",
-    shortLabel: "Locked",
-    description: "Cart, pickup tokens, and individual fee shares are frozen.",
-    icon: Lock,
-  },
-  {
-    key: "SIMULATED_SYNCED",
-    label: "Synced (Simulated)",
-    shortLabel: "Synced",
-    description: "Manifest ready for Captain checkout (real order placement disabled).",
-    icon: Radio,
-  },
-  {
-    key: "PREPARING",
-    label: "Preparing (Sim)",
-    shortLabel: "Preparing",
-    description: "Restaurant kitchen preparing the consolidated hostel batch.",
-    icon: ChefHat,
-  },
-  {
-    key: "OUT_FOR_DELIVERY",
-    label: "Out for Drop (Sim)",
-    shortLabel: "En Route",
-    description: "Single rider heading to your designated hostel gate.",
-    icon: Truck,
-  },
-  {
-    key: "AT_GATE",
-    label: "Ready for Pickup (Sim)",
-    shortLabel: "At Gate",
-    description: "Batch arrived at drop landmark. Verify your pickup token below.",
-    icon: MapPin,
-  },
-  {
-    key: "COMPLETED",
-    label: "Pickup Completed",
-    shortLabel: "Collected",
-    description: "All bags distributed at the gate and splits reconciled.",
-    icon: PackageCheck,
-  },
-];
+    {
+      key: "COLLECTING",
+      label: "Collecting Items",
+      shortLabel: "Collecting",
+      description: "Hostelmates are adding dishes before the cutoff timer.",
+      icon: ShoppingBag,
+    },
+    {
+      key: "BATCH_LOCKED",
+      label: "Batch Locked",
+      shortLabel: "Locked",
+      description: "Cart, pickup tokens, and individual fee shares are frozen.",
+      icon: Lock,
+    },
+    {
+      key: "SIMULATED_SYNCED",
+      label: "Synced (Simulated)",
+      shortLabel: "Synced",
+      description: "Manifest ready for Captain checkout (real order placement disabled).",
+      icon: Radio,
+    },
+    {
+      key: "PREPARING",
+      label: "Preparing (Sim)",
+      shortLabel: "Preparing",
+      description: "Restaurant kitchen preparing the consolidated hostel batch.",
+      icon: ChefHat,
+    },
+    {
+      key: "OUT_FOR_DELIVERY",
+      label: "Out for Drop (Sim)",
+      shortLabel: "En Route",
+      description: "Single rider heading to your designated hostel gate.",
+      icon: Truck,
+    },
+    {
+      key: "AT_GATE",
+      label: "Ready for Pickup (Sim)",
+      shortLabel: "At Gate",
+      description: "Batch arrived at drop landmark. Verify your pickup token below.",
+      icon: MapPin,
+    },
+    {
+      key: "COMPLETED",
+      label: "Pickup Completed",
+      shortLabel: "Collected",
+      description: "All bags distributed at the gate and splits reconciled.",
+      icon: PackageCheck,
+    },
+  ];
 
 export function BatchLifecycleCard({
   circle,
@@ -208,36 +209,33 @@ export function BatchLifecycleCard({
                       ? `Jump simulated stage to ${stage.label}`
                       : stage.description
                   }
-                  className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
-                    isCurrent
+                  className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${isCurrent
                       ? "border-[#FC8019] bg-[#FFF3E8] ring-2 ring-[#FC8019]/20"
                       : isDone
                         ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
                         : "border-[#E7DFD4] bg-[#FAF8F5] text-[#6B645C]"
-                  } ${canJump ? "cursor-pointer hover:border-[#FC8019]/60" : "cursor-default"}`}
+                    } ${canJump ? "cursor-pointer hover:border-[#FC8019]/60" : "cursor-default"}`}
                 >
                   <div className="flex w-full items-center justify-between gap-1">
                     <Icon
-                      className={`h-3.5 w-3.5 ${
-                        isCurrent
+                      className={`h-3.5 w-3.5 ${isCurrent
                           ? "text-[#C85A05]"
                           : isDone
                             ? "text-emerald-600"
                             : "text-[#8A8178]"
-                      }`}
+                        }`}
                     />
                     <span className="text-[10px] font-bold tabular-nums opacity-70">
                       {idx + 1}/7
                     </span>
                   </div>
                   <span
-                    className={`mt-1.5 text-[11px] font-bold leading-tight ${
-                      isCurrent
+                    className={`mt-1.5 text-[11px] font-bold leading-tight ${isCurrent
                         ? "text-[#1C1917]"
                         : isDone
                           ? "text-emerald-900"
                           : "text-[#575049]"
-                    }`}
+                      }`}
                   >
                     {stage.shortLabel}
                   </span>
@@ -280,22 +278,20 @@ export function BatchLifecycleCard({
             <button
               type="button"
               onClick={() => setViewMode("PARTICIPANT")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                effectiveView === "PARTICIPANT"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${effectiveView === "PARTICIPANT"
                   ? "bg-[#1C1917] text-white"
                   : "text-[#575049] hover:text-[#1C1917]"
-              }`}
+                }`}
             >
               Participant Pickup Pass
             </button>
             <button
               type="button"
               onClick={() => setViewMode("CAPTAIN")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                effectiveView === "CAPTAIN"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${effectiveView === "CAPTAIN"
                   ? "bg-[#1C1917] text-white"
                   : "text-[#575049] hover:text-[#1C1917]"
-              }`}
+                }`}
             >
               Captain Gate Manifest
             </button>
@@ -473,13 +469,12 @@ export function BatchLifecycleCard({
                           type="button"
                           disabled={!isLocked || busyAction === `pickup:${split.memberId}`}
                           onClick={() => onTogglePickedUp(split.memberId, !split.pickedUp)}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-                            !isLocked
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${!isLocked
                               ? "border-[#E7DFD4] bg-[#FAF8F5] text-[#9C9288] cursor-not-allowed"
                               : split.pickedUp
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800 cursor-pointer hover:bg-emerald-100"
                                 : "border-[#DFD5C8] bg-white text-[#1C1917] cursor-pointer hover:bg-[#FAF8F5]"
-                          }`}
+                            }`}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           {split.pickedUp ? "Picked Up" : "Mark Picked Up"}

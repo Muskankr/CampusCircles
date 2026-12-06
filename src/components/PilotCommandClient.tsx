@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -478,11 +479,10 @@ export function PilotCommandClient({
                       key={win}
                       type="button"
                       onClick={() => toggleWindow(win)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold text-left transition-colors cursor-pointer ${
-                        active
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold text-left transition-colors cursor-pointer ${active
                           ? "border-[#FC8019] bg-[#FFF3E8] text-[#C85A05]"
                           : "border-[#E7DFD4] bg-[#FAF8F5] text-[#575049]"
-                      }`}
+                        }`}
                     >
                       {MEAL_TYPE_LABELS[win]}
                     </button>

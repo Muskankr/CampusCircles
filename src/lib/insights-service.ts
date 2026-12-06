@@ -3,6 +3,7 @@ import { MEAL_TYPE_LABELS } from "@/lib/format";
 import type { CampusInsightsDTO, MealType } from "@/lib/types";
 import type { Prisma } from "@prisma/client";
 
+
 export type InsightsScope = "all" | "sample" | "live";
 export type InsightsDateRange = "all" | "24h" | "7d" | "30d";
 
@@ -20,27 +21,27 @@ const SIMULATED_WINDOW_BASELINES: Array<{
   mealType: MealType;
   simulatedDemandIndex: number;
 }> = [
-  {
-    windowLabel: "12:30 – 13:45 (Lunch Break)",
-    mealType: "LUNCH",
-    simulatedDemandIndex: 64,
-  },
-  {
-    windowLabel: "17:00 – 18:30 (Post-Lab Snacks)",
-    mealType: "SNACKS",
-    simulatedDemandIndex: 72,
-  },
-  {
-    windowLabel: "20:00 – 21:30 (Hostel Dinner)",
-    mealType: "DINNER",
-    simulatedDemandIndex: 92,
-  },
-  {
-    windowLabel: "22:30 – 00:30 (Late-Night Study)",
-    mealType: "LATE_NIGHT",
-    simulatedDemandIndex: 86,
-  },
-];
+    {
+      windowLabel: "12:30 – 13:45 (Lunch Break)",
+      mealType: "LUNCH",
+      simulatedDemandIndex: 64,
+    },
+    {
+      windowLabel: "17:00 – 18:30 (Post-Lab Snacks)",
+      mealType: "SNACKS",
+      simulatedDemandIndex: 72,
+    },
+    {
+      windowLabel: "20:00 – 21:30 (Hostel Dinner)",
+      mealType: "DINNER",
+      simulatedDemandIndex: 92,
+    },
+    {
+      windowLabel: "22:30 – 00:30 (Late-Night Study)",
+      mealType: "LATE_NIGHT",
+      simulatedDemandIndex: 86,
+    },
+  ];
 
 const SIMULATED_WEEKLY_TRENDS: CampusInsightsDTO["simulatedTrends"] = [
   { dayLabel: "Mon", simulatedBatches: 14, simulatedAvgGroupSize: 3.1, isSimulated: true },

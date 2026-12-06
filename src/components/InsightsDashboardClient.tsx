@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -170,11 +171,10 @@ export function InsightsDashboardClient({
                 type="button"
                 disabled={loading}
                 onClick={() => applyFilters({ scope: opt.key })}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  scope === opt.key
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${scope === opt.key
                     ? "bg-[#1C1917] text-white"
                     : "text-[#6B645C] hover:text-[#1C1917]"
-                }`}
+                  }`}
               >
                 {opt.label}
               </button>
