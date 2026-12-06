@@ -6,6 +6,7 @@ import type {
 } from "@/lib/types";
 
 export interface SplitConfigInput {
+  circleCode?: string;
   baseDeliveryFee: number;
   platformFee: number;
   packagingFee: number;
@@ -118,6 +119,10 @@ export function calculateCircleTotals(
     ? Math.round(estimatedTotalFeeSavings / activeMemberCount)
     : 0;
 
+  const tokenPrefix = (config.circleCode?.trim() || "CC")
+    .slice(0, 3)
+    .toUpperCase();
+
   const memberSplits: MemberSplitBreakdown[] = sortedMembers.map((member, idx) => {
     const itemSubtotal = subtotals[idx];
     const itemCount = itemAggByMember.get(member.id)?.count ?? 0;
@@ -128,9 +133,11 @@ export function calculateCircleTotals(
       itemSubtotal > 0 ? itemSubtotal + soloFixedFeePerOrder + taxShare : 0;
     const estimatedSavings =
       itemSubtotal > 0 ? Math.max(0, soloEquivalentEstimate - totalPayable) : 0;
+    const pickupToken = `${tokenPrefix}-${String(idx + 1).padStart(2, "0")}`;
 
     return {
       memberId: member.id,
+      pickupToken,
       displayName: member.displayName,
       roomNumber: member.roomNumber,
       role: member.role,

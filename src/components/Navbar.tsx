@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, MapPin, Plus, Users } from "lucide-react";
+import { Activity, BarChart3, MapPin, Plus, Users } from "lucide-react";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -52,7 +52,19 @@ export function Navbar() {
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5 text-[#FC8019]" />
-            <span>Insights</span>
+            <span className="hidden sm:inline">Campus Pulse</span>
+            <span className="sm:hidden">Pulse</span>
+          </Link>
+          <Link
+            href="/pilot"
+            className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs sm:px-3 sm:text-sm font-semibold transition-colors ${
+              pathname === "/pilot"
+                ? "bg-[#EFE9DF] text-[#1C1917]"
+                : "text-[#575049] hover:bg-[#EFE9DF]/70 hover:text-[#1C1917]"
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5 text-[#FC8019]" />
+            <span>Pilot</span>
           </Link>
           <Link
             href="/create"

@@ -1,8 +1,17 @@
 import { prisma } from "@/lib/db";
+import { MEAL_TYPE_LABELS } from "@/lib/format";
 import type { CampusInsightsDTO, MealType } from "@/lib/types";
 import type { Prisma } from "@prisma/client";
 
 export type InsightsScope = "all" | "sample" | "live";
+export type InsightsDateRange = "all" | "24h" | "7d" | "30d";
+
+export interface InsightsFilterOptions {
+  scope?: InsightsScope;
+  dateRange?: InsightsDateRange;
+  mealType?: MealType | "ALL";
+  gateId?: string | "ALL";
+}
 
 const MEAL_TYPES: MealType[] = ["LUNCH", "SNACKS", "DINNER", "LATE_NIGHT"];
 
@@ -56,13 +65,37 @@ function getPriceBand(unitPrice: number): string {
  * Never exposes individual student names, room numbers, UPI handles, or personal carts.
  */
 export async function getCampusInsights(
-  scope: InsightsScope = "all",
+  filters: InsightsFilterOptions | InsightsScope = {},
 ): Promise<CampusInsightsDTO> {
+  const opts: InsightsFilterOptions =
+    typeof filters === "string" ? { scope: filters } : filters;
+
+  const scope: InsightsScope = opts.scope ?? "all";
+  const dateRange: InsightsDateRange = opts.dateRange ?? "all";
+  const mealFilter = opts.mealType && opts.mealType !== "ALL" ? opts.mealType : undefined;
+  const gateFilter = opts.gateId && opts.gateId !== "ALL" ? opts.gateId : undefined;
+
   const where: Prisma.CircleWhereInput = {};
   if (scope === "sample") {
     where.isSample = true;
   } else if (scope === "live") {
     where.isSample = false;
+  }
+
+  if (dateRange !== "all") {
+    const hours =
+      dateRange === "24h" ? 24 : dateRange === "7d" ? 24 * 7 : 24 * 30;
+    where.createdAt = {
+      gte: new Date(Date.now() - hours * 60 * 60 * 1000),
+    };
+  }
+
+  if (mealFilter) {
+    where.mealType = mealFilter;
+  }
+
+  if (gateFilter) {
+    where.hostelGateId = gateFilter;
   }
 
   const [circles, allGates] = await Promise.all([
@@ -94,9 +127,9 @@ export async function getCampusInsights(
   let totalBasketSubtotal = 0;
 
   const cuisineMap = new Map<string, { circleCount: number; itemCount: number }>();
-  const mealMap = new Map<MealType, { circleCount: number; subtotal: number }>();
+  const mealMap = new Map<MealType, { circleCount: number; openCount: number; subtotal: number }>();
   for (const mt of MEAL_TYPES) {
-    mealMap.set(mt, { circleCount: 0, subtotal: 0 });
+    mealMap.set(mt, { circleCount: 0, openCount: 0, subtotal: 0 });
   }
 
   const bandOrder = [
@@ -125,6 +158,13 @@ export async function getCampusInsights(
     });
   }
 
+  const belowThresholdBatches: Array<{
+    title: string;
+    mealType: MealType;
+    gateLabel: string;
+    needed: number;
+  }> = [];
+
   for (const c of circles) {
     if (c.isSample) sampleCircles += 1;
     else userCreatedCircles += 1;
@@ -152,6 +192,17 @@ export async function getCampusInsights(
     totalOrderingMembers += orderingMemberIds.size;
     totalBasketSubtotal += circleSubtotal;
 
+    if (c.status === "OPEN" && orderingMemberIds.size < c.minParticipants) {
+      belowThresholdBatches.push({
+        title: c.title,
+        mealType: (MEAL_TYPES.includes(c.mealType as MealType)
+          ? c.mealType
+          : "DINNER") as MealType,
+        gateLabel: c.hostelGate.gateLabel,
+        needed: c.minParticipants - orderingMemberIds.size,
+      });
+    }
+
     const cuisineEntry = cuisineMap.get(c.cuisine) ?? { circleCount: 0, itemCount: 0 };
     cuisineEntry.circleCount += 1;
     cuisineEntry.itemCount += circleItemUnits;
@@ -162,6 +213,7 @@ export async function getCampusInsights(
       : "DINNER") as MealType;
     const mealEntry = mealMap.get(mealType)!;
     mealEntry.circleCount += 1;
+    if (c.status === "OPEN") mealEntry.openCount += 1;
     mealEntry.subtotal += circleSubtotal;
 
     const gateEntry = gateMap.get(c.hostelGateId);
@@ -213,6 +265,49 @@ export async function getCampusInsights(
     isSimulatedBaseline: true as const,
   }));
 
+  // Derive Unmet Demand Opportunities
+  const unmetDemandOpportunities: CampusInsightsDTO["unmetDemandOpportunities"] = [];
+
+  for (const win of SIMULATED_WINDOW_BASELINES) {
+    const openCount = mealMap.get(win.mealType)?.openCount ?? 0;
+    if (win.simulatedDemandIndex >= 70 && openCount === 0) {
+      unmetDemandOpportunities.push({
+        title: `Open batch gap: ${MEAL_TYPE_LABELS[win.mealType]}`,
+        mealType: win.mealType,
+        gateLabel:
+          gateFilter
+            ? (allGates.find((g) => g.id === gateFilter)?.gateLabel ?? "Selected Gate")
+            : "Across Campus Gates",
+        reason: `Simulated demand index is ${win.simulatedDemandIndex}/100 for ${win.windowLabel}, but 0 open batches exist in this filter.`,
+        opportunityType: "GAP_WINDOW",
+      });
+    }
+  }
+
+  for (const batch of belowThresholdBatches.slice(0, 2)) {
+    unmetDemandOpportunities.push({
+      title: `${batch.title} needs ${batch.needed} more student(s)`,
+      mealType: batch.mealType,
+      gateLabel: batch.gateLabel,
+      reason: `Open circle is currently below its minimum participant threshold; joining unlocks shared fee-splitting readiness.`,
+      opportunityType: "BELOW_THRESHOLD",
+    });
+  }
+
+  const budgetUnits =
+    (priceBandMap.get("≤ ₹120 (Budget)") ?? 0) +
+    (priceBandMap.get("₹121 – ₹200 (Sweet Spot)") ?? 0);
+  if (totalUnitCount > 0 && budgetUnits / totalUnitCount >= 0.45) {
+    const pct = Math.round((budgetUnits / totalUnitCount) * 100);
+    unmetDemandOpportunities.push({
+      title: `${pct}% of ordered items are ≤ ₹200`,
+      mealType: mealFilter ?? "SNACKS",
+      gateLabel: "Campus-Wide Price Band",
+      reason: `High concentration of low-ticket student items where solo ~₹74 fixed fees represent >35% of food spend—strong batching fit.`,
+      opportunityType: "PRICE_SWEET_SPOT",
+    });
+  }
+
   return {
     totals: {
       totalCircles: circleCount,
@@ -234,13 +329,16 @@ export async function getCampusInsights(
     gates,
     orderingWindows,
     simulatedTrends: SIMULATED_WEEKLY_TRENDS,
+    unmetDemandOpportunities,
     provenance: {
       sampleNote:
         "Sample seeded batches, simulated ordering-window demand indices, and simulated weekly curves are demo fixtures for prototype visualization—not live Swiggy order telemetry.",
       primaryValidationStatus:
-        "Primary student validation (surveys and hostel interviews) is planned and documented in the Campus Validation Research Plan; no real student research outcomes are claimed here.",
+        "Primary student validation (surveys and hostel interviews) is planned and documented in docs/CAMPUS_VALIDATION_PLAN.md; no real student research outcomes are claimed.",
       privacyNote:
-        "Strict privacy boundary: displays only anonymized batch-level aggregates, gate totals, and dish price bands. Student names, room numbers, UPI IDs, and individual carts are excluded.",
+        "Strict privacy boundary: displays only anonymized batch-level aggregates, gate totals, and dish price bands. Student names, room numbers, UPI IDs, and individual carts are never exposed.",
+      calculationMethodology:
+        "KPIs, meal-slot totals, cuisine counts, gate volumes, and dish price bands are computed directly from SQLite Circle/CircleCartItem rows matching the active filters. Avg Ordering Students counts distinct members with ≥1 cart item per batch. Ordering-window demand indices (0–100) and Mon–Sun curves are explicitly labeled simulated baselines.",
     },
   };
 }

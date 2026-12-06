@@ -103,6 +103,7 @@ export function serializeCircleDetail(record: CircleWithRelations): CircleDetail
   }));
 
   const totals = calculateCircleTotals(members, items, {
+    circleCode: record.code,
     baseDeliveryFee: record.baseDeliveryFee,
     platformFee: record.platformFee,
     packagingFee: record.packagingFee,

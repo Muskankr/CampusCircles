@@ -77,6 +77,7 @@ export interface CircleMemberDTO {
 
 export interface MemberSplitBreakdown {
   memberId: string;
+  pickupToken: string;
   displayName: string;
   roomNumber: string;
   role: MemberRole;
@@ -199,9 +200,17 @@ export interface CampusInsightsDTO {
     simulatedAvgGroupSize: number;
     isSimulated: true;
   }>;
+  unmetDemandOpportunities: Array<{
+    title: string;
+    mealType: MealType;
+    gateLabel: string;
+    reason: string;
+    opportunityType: "GAP_WINDOW" | "BELOW_THRESHOLD" | "PRICE_SWEET_SPOT";
+  }>;
   provenance: {
     sampleNote: string;
     primaryValidationStatus: string;
     privacyNote: string;
+    calculationMethodology: string;
   };
 }

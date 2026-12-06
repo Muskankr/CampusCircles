@@ -5,8 +5,10 @@ import Link from "next/link";
 import {
   ArrowLeft,
   BarChart3,
+  BookOpen,
   Clock,
   Info,
+  Lightbulb,
   MapPin,
   Plus,
   RefreshCw,
@@ -19,11 +21,12 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { formatINR, MEAL_TYPE_LABELS } from "@/lib/format";
-import type { InsightsScope } from "@/lib/insights-service";
-import type { CampusInsightsDTO } from "@/lib/types";
+import type { InsightsDateRange, InsightsScope } from "@/lib/insights-service";
+import type { CampusGateDTO, CampusInsightsDTO, MealType } from "@/lib/types";
 
 interface InsightsDashboardClientProps {
   initialInsights: CampusInsightsDTO;
+  gates: CampusGateDTO[];
 }
 
 const BAND_COLORS = [
@@ -35,18 +38,42 @@ const BAND_COLORS = [
 
 export function InsightsDashboardClient({
   initialInsights,
+  gates,
 }: InsightsDashboardClientProps) {
   const [insights, setInsights] = useState<CampusInsightsDTO>(initialInsights);
   const [scope, setScope] = useState<InsightsScope>("all");
+  const [dateRange, setDateRange] = useState<InsightsDateRange>("all");
+  const [mealType, setMealType] = useState<"ALL" | MealType>("ALL");
+  const [gateId, setGateId] = useState<string>("ALL");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadScope(nextScope: InsightsScope) {
+  async function applyFilters(next: {
+    scope?: InsightsScope;
+    dateRange?: InsightsDateRange;
+    mealType?: "ALL" | MealType;
+    gateId?: string;
+  }) {
+    const nextScope = next.scope ?? scope;
+    const nextDate = next.dateRange ?? dateRange;
+    const nextMeal = next.mealType ?? mealType;
+    const nextGate = next.gateId ?? gateId;
+
     setScope(nextScope);
+    setDateRange(nextDate);
+    setMealType(nextMeal);
+    setGateId(nextGate);
+
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/insights?scope=${encodeURIComponent(nextScope)}`);
+      const qs = new URLSearchParams({
+        scope: nextScope,
+        dateRange: nextDate,
+        mealType: nextMeal,
+        gateId: nextGate,
+      });
+      const res = await fetch(`/api/insights?${qs.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Unable to load insights for this filter.");
@@ -60,6 +87,15 @@ export function InsightsDashboardClient({
     } finally {
       setLoading(false);
     }
+  }
+
+  function resetAllFilters() {
+    void applyFilters({
+      scope: "all",
+      dateRange: "all",
+      mealType: "ALL",
+      gateId: "ALL",
+    });
   }
 
   const maxMealSubtotal = Math.max(
@@ -77,7 +113,7 @@ export function InsightsDashboardClient({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      {/* Top Breadcrumb & Controls */}
+      {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -89,18 +125,39 @@ export function InsightsDashboardClient({
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#1C1917] sm:text-3xl">
-              Campus Demand Intelligence
+              Campus Pulse — Demand Intelligence
             </h1>
-            <Badge tone="amber">Simulated + Sample Demo Data</Badge>
+            <Badge tone="amber">Sample + Simulated Telemetry</Badge>
           </div>
           <p className="mt-1 max-w-2xl text-sm text-[#575049]">
-            Aggregated hostel meal windows, cuisine demand, price-band preferences, and
-            gate drop hotspots—built from anonymized batch records and simulated campus patterns.
+            Aggregated hostel meal windows, cuisine demand, price-band preferences, unmet
+            batching opportunities, and gate hotspots.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#E7DFD4] bg-white p-1">
+          <Link href="/pilot">
+            <Button type="button" size="sm" variant="outline">
+              Open Pilot Command Center
+            </Button>
+          </Link>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={loading}
+            onClick={() => applyFilters({})}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {/* Filter Bar: Scope, Date Range, Meal Category, Campus Gate */}
+      <Card className="mt-5 p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-[#E7DFD4] bg-[#FAF8F5] p-1">
             {(
               [
                 { key: "all", label: "All Batches" },
@@ -112,7 +169,7 @@ export function InsightsDashboardClient({
                 key={opt.key}
                 type="button"
                 disabled={loading}
-                onClick={() => loadScope(opt.key)}
+                onClick={() => applyFilters({ scope: opt.key })}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   scope === opt.key
                     ? "bg-[#1C1917] text-white"
@@ -124,27 +181,64 @@ export function InsightsDashboardClient({
             ))}
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            loading={loading}
-            onClick={() => loadScope(scope)}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by date range"
+              value={dateRange}
+              disabled={loading}
+              onChange={(e) =>
+                applyFilters({ dateRange: e.target.value as InsightsDateRange })
+              }
+              className="h-9 rounded-xl border border-[#E7DFD4] bg-white px-3 text-xs font-semibold text-[#1C1917] focus:border-[#FC8019] focus:outline-none"
+            >
+              <option value="all">All Dates</option>
+              <option value="24h">Last 24 Hours</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="30d">Last 30 Days</option>
+            </select>
+
+            <select
+              aria-label="Filter by meal category"
+              value={mealType}
+              disabled={loading}
+              onChange={(e) =>
+                applyFilters({ mealType: e.target.value as "ALL" | MealType })
+              }
+              className="h-9 rounded-xl border border-[#E7DFD4] bg-white px-3 text-xs font-semibold text-[#1C1917] focus:border-[#FC8019] focus:outline-none"
+            >
+              <option value="ALL">All Meal Windows</option>
+              <option value="LUNCH">Lunch Drop</option>
+              <option value="SNACKS">Evening Snacks</option>
+              <option value="DINNER">Dinner Batch</option>
+              <option value="LATE_NIGHT">Late-Night Run</option>
+            </select>
+
+            <select
+              aria-label="Filter by campus gate"
+              value={gateId}
+              disabled={loading}
+              onChange={(e) => applyFilters({ gateId: e.target.value })}
+              className="h-9 rounded-xl border border-[#E7DFD4] bg-white px-3 text-xs font-semibold text-[#1C1917] focus:border-[#FC8019] focus:outline-none"
+            >
+              <option value="ALL">All Campus Gates</option>
+              {gates.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.hostelName} — {g.gateLabel}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {/* Provenance & Privacy Guardrail Banner */}
-      <Card className="mt-5 border-[#F5D8BC] bg-[#FFF8F1] p-4 sm:p-5">
+      <Card className="mt-4 border-[#F5D8BC] bg-[#FFF8F1] p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex items-start gap-2.5 text-xs text-[#575049]">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#C85A05]" />
             <div>
               <p className="font-bold text-[#1C1917]">
-                Simulated Prototype Telemetry (Not Primary Student Research)
+                Simulated &amp; Sample Prototype Telemetry (Not Student Research)
               </p>
               <p className="mt-0.5 leading-relaxed">
                 {insights.provenance.sampleNote}{" "}
@@ -232,15 +326,14 @@ export function InsightsDashboardClient({
       {insights.totals.totalCircles === 0 && (
         <Card className="mt-5 p-8 text-center">
           <p className="text-base font-bold text-[#1C1917]">
-            No batches found in the &ldquo;User-Created&rdquo; filter yet
+            No batches match the active Campus Pulse filters
           </p>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Create a live campus circle and add items to see your own batches appear in
-            the aggregate telemetry alongside simulated patterns below.
+            Reset filters to view all batches or create a live circle for this meal window or gate.
           </p>
           <div className="mt-4 flex justify-center gap-3">
-            <Button variant="outline" onClick={() => loadScope("all")}>
-              Show All Batches
+            <Button variant="outline" onClick={resetAllFilters}>
+              Reset All Filters
             </Button>
             <Link href="/create">
               <Button variant="primary">
@@ -251,6 +344,70 @@ export function InsightsDashboardClient({
           </div>
         </Card>
       )}
+
+      {/* Unmet Demand Opportunities */}
+      <Card className="mt-6">
+        <CardHeader
+          title="Unmet Demand Opportunities"
+          subtitle="Detected gaps across peak meal windows, under-threshold circles, and fee-sensitive price bands"
+          action={<Lightbulb className="h-4 w-4 text-[#FC8019]" />}
+        />
+        <div className="p-5">
+          {insights.unmetDemandOpportunities.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[#DFD5C8] bg-[#FAF8F5] p-5 text-center text-xs text-[#6B645C]">
+              All high-demand simulated windows currently have active batch coverage under this filter.
+            </p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {insights.unmetDemandOpportunities.map((opp) => (
+                <div
+                  key={`${opp.title}-${opp.gateLabel}`}
+                  className="flex flex-col justify-between rounded-xl border border-[#EFE9DF] bg-[#FAF8F5] p-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge
+                        tone={
+                          opp.opportunityType === "GAP_WINDOW"
+                            ? "amber"
+                            : opp.opportunityType === "BELOW_THRESHOLD"
+                              ? "orange"
+                              : "green"
+                        }
+                      >
+                        {opp.opportunityType === "GAP_WINDOW"
+                          ? "Window Gap"
+                          : opp.opportunityType === "BELOW_THRESHOLD"
+                            ? "Needs Students"
+                            : "Price Sweet Spot"}
+                      </Badge>
+                      <span className="text-[11px] font-semibold text-[#6B645C]">
+                        {opp.gateLabel}
+                      </span>
+                    </div>
+                    <p className="mt-2.5 text-sm font-bold text-[#1C1917]">
+                      {opp.title}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#575049]">
+                      {opp.reason}
+                    </p>
+                  </div>
+                  <div className="mt-3 pt-2">
+                    <Link
+                      href={opp.opportunityType === "BELOW_THRESHOLD" ? "/" : "/create"}
+                      className="text-xs font-bold text-[#C85A05] hover:underline"
+                    >
+                      {opp.opportunityType === "BELOW_THRESHOLD"
+                        ? "View open circles on Hub →"
+                        : "Launch batch for this window →"}
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
 
       {/* Main Analytics Grid */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
@@ -295,12 +452,11 @@ export function InsightsDashboardClient({
         {/* Price-Range Preferences */}
         <Card className="lg:col-span-6">
           <CardHeader
-            title="Price-Range Preferences (Per Dish)"
-            subtitle="Distribution of ordered dish unit prices across active & sample batches"
+            title="Budget &amp; Dish Price Distribution"
+            subtitle="Distribution of ordered dish unit prices across active &amp; sample batches"
             action={<Badge tone="neutral">DB Aggregate</Badge>}
           />
           <div className="p-5">
-            {/* Segmented Stacked Bar */}
             <div className="flex h-4 w-full overflow-hidden rounded-full bg-[#EFE9DF]">
               {insights.priceBands.map((band, idx) =>
                 band.sharePercent > 0 ? (
@@ -343,14 +499,14 @@ export function InsightsDashboardClient({
         {/* Aggregated Cuisine Preferences */}
         <Card className="lg:col-span-6">
           <CardHeader
-            title="Aggregated Cuisine Preferences"
+            title="Cuisine Demand Distribution"
             subtitle="Most frequently batched cuisines across campus drop circles"
             action={<Utensils className="h-4 w-4 text-[#FC8019]" />}
           />
           <div className="p-5">
             {insights.cuisines.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[#DFD5C8] bg-[#FAF8F5] p-5 text-center text-xs text-[#6B645C]">
-                No cuisine data in the selected scope yet.
+                No cuisine data in the selected filter yet.
               </p>
             ) : (
               <div className="space-y-4">
@@ -420,7 +576,7 @@ export function InsightsDashboardClient({
         {/* Simulated Weekly Demand Curve */}
         <Card className="lg:col-span-7">
           <CardHeader
-            title="Simulated Weekly Batch & Group-Size Trend"
+            title="Simulated Weekly Participation &amp; Batch Trend"
             subtitle="Illustrative campus cadence (weeknight study vs. weekend hostel spikes)"
             action={<Badge tone="amber">Simulated Model</Badge>}
           />
@@ -467,7 +623,7 @@ export function InsightsDashboardClient({
         {/* Hostel Gate Hotspots */}
         <Card className="lg:col-span-5">
           <CardHeader
-            title="Hostel Gate Drop Hotspots"
+            title="Campus-Level Gate Hotspots"
             subtitle="Aggregated volume by campus gate (zero student PII)"
             action={<BarChart3 className="h-4 w-4 text-[#FC8019]" />}
           />
@@ -501,6 +657,21 @@ export function InsightsDashboardClient({
           </div>
         </Card>
       </div>
+
+      {/* Transparent Methodology Panel */}
+      <Card className="mt-6 p-5">
+        <div className="flex items-start gap-3">
+          <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-[#FC8019]" />
+          <div>
+            <h2 className="text-sm font-extrabold text-[#1C1917]">
+              How These Insights Are Calculated
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#575049]">
+              {insights.provenance.calculationMethodology}
+            </p>
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }

@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
   Compass,
   Hash,
   MapPin,
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Users,
   Utensils,
@@ -20,7 +22,14 @@ import { CountdownBadge } from "@/components/CountdownBadge";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import {
+  classifyBatchReadiness,
+  recommendBatches,
+  suggestOrderingWindows,
+  type BatchReadinessState,
+} from "@/lib/batch-recommender";
 import { formatINR, MEAL_TYPE_LABELS } from "@/lib/format";
+import { useNowMs } from "@/lib/use-now";
 import type {
   CampusGateDTO,
   CircleSummaryDTO,
@@ -55,6 +64,17 @@ const STAGE_SHORT_LABEL: Record<OrderLifecycleStage, string> = {
   COMPLETED: "Collected",
 };
 
+const READINESS_TONE: Record<
+  BatchReadinessState,
+  "green" | "orange" | "amber" | "slate" | "neutral"
+> = {
+  READY: "green",
+  FILLING: "orange",
+  BELOW_TARGET: "amber",
+  CUTOFF_ENDED: "amber",
+  LOCKED: "slate",
+};
+
 export function CampusHubClient({
   initialCircles,
   gates,
@@ -66,7 +86,10 @@ export function CampusHubClient({
   const [selectedGateId, setSelectedGateId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "LOCKED">("OPEN");
   const [mealFilter, setMealFilter] = useState<"ALL" | MealType>("ALL");
+  const [budgetFilter, setBudgetFilter] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const nowMs = useNowMs();
+  const effectiveNowMs = nowMs ?? Date.parse("2026-12-06T15:00:00.000Z");
 
   // Join by code state
   const [joinCode, setJoinCode] = useState("");
@@ -117,15 +140,43 @@ export function CampusHubClient({
       return true;
     });
 
-    if (preferredGateId) {
-      return [...list].sort((a, b) => {
-        const aMatch = a.hostelGate.id === preferredGateId ? 0 : 1;
-        const bMatch = b.hostelGate.id === preferredGateId ? 0 : 1;
-        return aMatch - bMatch;
-      });
-    }
-    return list;
-  }, [circles, selectedGateId, statusFilter, mealFilter, searchQuery, preferredGateId]);
+    const scored = recommendBatches(list, {
+      preferredGateId,
+      preferredMealType: mealFilter === "ALL" ? "ANY" : mealFilter,
+      maxBudgetPerPerson: budgetFilter,
+      nowMs: effectiveNowMs,
+    });
+    return scored.map((entry) => entry.circle);
+  }, [
+    circles,
+    selectedGateId,
+    statusFilter,
+    mealFilter,
+    budgetFilter,
+    searchQuery,
+    preferredGateId,
+    effectiveNowMs,
+  ]);
+
+  const recommendations = useMemo(() => {
+    const openCircles = circles.filter((c) => c.status === "OPEN");
+    return recommendBatches(openCircles, {
+      preferredGateId,
+      preferredMealType: mealFilter === "ALL" ? "ANY" : mealFilter,
+      maxBudgetPerPerson: budgetFilter,
+      nowMs: effectiveNowMs,
+    }).slice(0, 2);
+  }, [circles, preferredGateId, mealFilter, budgetFilter, effectiveNowMs]);
+
+  const windowSuggestions = useMemo(
+    () =>
+      suggestOrderingWindows(
+        circles,
+        effectiveNowMs,
+        preferredGateId ?? (selectedGateId !== "ALL" ? selectedGateId : null),
+      ).slice(0, 2),
+    [circles, effectiveNowMs, preferredGateId, selectedGateId],
+  );
 
   const openCount = useMemo(
     () => circles.filter((c) => c.status === "OPEN").length,
@@ -254,7 +305,12 @@ export function CampusHubClient({
               </Link>
               <Link href="/insights">
                 <Button size="lg" variant="outline">
-                  Demand Insights
+                  Campus Pulse
+                </Button>
+              </Link>
+              <Link href="/pilot">
+                <Button size="lg" variant="outline">
+                  Pilot Command
                 </Button>
               </Link>
               <div className="flex items-center gap-2 rounded-xl border border-[#E7DFD4] bg-[#FAF8F5] px-3.5 py-2.5 text-xs font-medium text-[#575049]">
@@ -391,6 +447,20 @@ export function CampusHubClient({
             <option value="DINNER">Dinner Batch</option>
             <option value="LATE_NIGHT">Late-Night Run</option>
           </select>
+
+          <select
+            aria-label="Filter by budget comfort"
+            value={budgetFilter ?? ""}
+            onChange={(e) =>
+              setBudgetFilter(e.target.value ? Number(e.target.value) : null)
+            }
+            className="h-9 rounded-xl border border-[#E7DFD4] bg-white px-3 text-xs font-semibold text-[#1C1917] focus:border-[#FC8019] focus:outline-none"
+          >
+            <option value="">Any Budget / Student</option>
+            <option value="150">Budget ≤ ₹150</option>
+            <option value="250">Budget ≤ ₹250</option>
+            <option value="350">Budget ≤ ₹350</option>
+          </select>
         </div>
 
         <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -428,6 +498,74 @@ export function CampusHubClient({
         </div>
       )}
 
+      {/* Explainable Batch Recommendations & Ordering Window Suggestions */}
+      {recommendations.length > 0 && (
+        <section className="mt-5 rounded-2xl border border-[#E7DFD4] bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-[#FC8019]" />
+              <h2 className="text-sm font-extrabold text-[#1C1917]">
+                Smart Batch Recommendations
+              </h2>
+              <Badge tone="neutral">Rule-Based Deterministic Score</Badge>
+            </div>
+            <span className="text-[11px] text-[#6B645C]">
+              Ranked by gate match, meal window, threshold momentum, budget &amp; cutoff urgency
+            </span>
+          </div>
+
+          <div className="mt-3.5 grid gap-3 lg:grid-cols-3">
+            {recommendations.map((rec) => (
+              <Link
+                key={rec.circle.id}
+                href={`/c/${rec.circle.code}`}
+                className="group rounded-xl border border-[#EFE9DF] bg-[#FAF8F5] p-3.5 transition-all hover:border-[#FC8019]/50 hover:bg-white"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Badge tone={READINESS_TONE[rec.readiness.state]}>
+                    {rec.readiness.label}
+                  </Badge>
+                  <span className="font-mono text-xs font-extrabold text-[#C85A05] tabular-nums">
+                    Match {rec.score}/100
+                  </span>
+                </div>
+                <p className="mt-2 truncate text-sm font-bold text-[#1C1917] group-hover:text-[#C85A05]">
+                  {rec.circle.title}
+                </p>
+                <p className="mt-0.5 text-[11px] font-semibold text-[#575049]">
+                  {rec.circle.restaurantName} • {rec.circle.hostelGate.gateLabel}
+                </p>
+                <p className="mt-2 text-[11px] leading-snug text-[#6B645C]">
+                  {rec.explanationSummary}
+                </p>
+              </Link>
+            ))}
+
+            <div className="rounded-xl border border-[#F5D8BC] bg-[#FFF8F1] p-3.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#C85A05]">
+                <Clock className="h-3.5 w-3.5" />
+                Suggested Windows
+              </p>
+              <div className="mt-2 space-y-2">
+                {windowSuggestions.map((win) => (
+                  <div key={win.mealType} className="text-[11px]">
+                    <div className="flex items-center justify-between gap-2 font-bold text-[#1C1917]">
+                      <span>
+                        {MEAL_TYPE_LABELS[win.mealType]} ({win.windowLabel})
+                      </span>
+                      <span className="text-[#C85A05]">
+                        {win.openCount} open
+                      </span>
+                    </div>
+                    <p className="text-[#575049]">{win.reason}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Active Circles Grid */}
       <section className="mt-5">
         {filteredCircles.length === 0 ? (
@@ -445,6 +583,7 @@ export function CampusHubClient({
                   setSelectedGateId("ALL");
                   setStatusFilter("ALL");
                   setMealFilter("ALL");
+                  setBudgetFilter(null);
                   setSearchQuery("");
                 }}
               >
@@ -466,6 +605,7 @@ export function CampusHubClient({
                 Math.round((circle.combinedSubtotal / Math.max(100, circle.targetBudget)) * 100),
               );
               const isPreferredGate = preferredGateId === circle.hostelGate.id;
+              const readiness = classifyBatchReadiness(circle, effectiveNowMs);
 
               return (
                 <Card
@@ -479,6 +619,9 @@ export function CampusHubClient({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone="orange">
                           {MEAL_TYPE_LABELS[circle.mealType]}
+                        </Badge>
+                        <Badge tone={READINESS_TONE[readiness.state]}>
+                          {readiness.label}
                         </Badge>
                         {circle.isSample && <Badge tone="neutral">Sample Batch</Badge>}
                         {isPreferredGate && <Badge tone="amber">Your Gate</Badge>}

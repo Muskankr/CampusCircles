@@ -11,6 +11,7 @@ import {
   Copy,
   Info,
   Lock,
+  LogOut,
   MapPin,
   Minus,
   Plus,
@@ -415,6 +416,34 @@ export function CircleRoomClient({
     }
   }
 
+  async function handleLeaveCircle(memberId: string, memberName: string) {
+    if (!activeMember || editsBlocked) return;
+    setBannerError(null);
+    setBusyAction(`leave:${memberId}`);
+    try {
+      const res = await fetch(`/api/circles/${circle.code}/members/${memberId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorMemberId: activeMember.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerError(data.error ?? "Unable to leave circle.");
+        return;
+      }
+      setCircle(data.circle);
+      if (typeof window !== "undefined" && activeMember.id === memberId) {
+        window.localStorage.removeItem(storageKey);
+        window.dispatchEvent(new Event("cc-member-change"));
+      }
+      showSuccess(`${memberName} left the circle and their items were removed.`);
+    } catch {
+      setBannerError("Network error while leaving circle.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   const { totals } = circle;
 
   return (
@@ -696,14 +725,30 @@ export function CircleRoomClient({
           </div>
 
           {!editsBlocked && (
-            <Button
-              variant={showJoinForm ? "ghost" : "outline"}
-              size="sm"
-              onClick={() => setShowJoinForm((prev) => !prev)}
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              {showJoinForm ? "Close Join Form" : "Add / Join Participant"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeMember && activeMember.role !== "CAPTAIN" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={busyAction === `leave:${activeMember.id}`}
+                  onClick={() =>
+                    handleLeaveCircle(activeMember.id, activeMember.displayName)
+                  }
+                  className="text-red-700 hover:bg-red-50 hover:text-red-800"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Leave Circle
+                </Button>
+              )}
+              <Button
+                variant={showJoinForm ? "ghost" : "outline"}
+                size="sm"
+                onClick={() => setShowJoinForm((prev) => !prev)}
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                {showJoinForm ? "Close Join Form" : "Add / Join Participant"}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -1018,6 +1063,9 @@ export function CircleRoomClient({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-[#F3EFE9] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#575049]">
+                            {split.pickupToken}
+                          </span>
                           <span className="text-sm font-bold text-[#1C1917]">
                             {split.displayName}
                           </span>
@@ -1127,6 +1175,7 @@ export function CircleRoomClient({
       {/* Batch Lifecycle Stepper & Hostel Gate Pickup Coordination */}
       <BatchLifecycleCard
         circle={circle}
+        activeMemberId={activeMemberId}
         isCaptain={isCaptain}
         busyAction={busyAction}
         onAdvanceStage={handleAdvanceStage}

@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/split-engine.test.ts",
+    "test": "tsx --test src/lib/split-engine.test.ts src/lib/batch-recommender.test.ts src/lib/pilot-model.test.ts src/lib/swiggy/mcp-food-client.test.ts",
     "db:seed": "tsx prisma/seed.ts"
   },
   "prisma": {
