@@ -186,6 +186,19 @@ export interface CampusInsightsDTO {
     circleCount: number;
     totalParticipants: number;
   }>;
+  orderingWindows: Array<{
+    windowLabel: string;
+    mealType: MealType;
+    dbCircleCount: number;
+    simulatedDemandIndex: number;
+    isSimulatedBaseline: true;
+  }>;
+  simulatedTrends: Array<{
+    dayLabel: string;
+    simulatedBatches: number;
+    simulatedAvgGroupSize: number;
+    isSimulated: true;
+  }>;
   provenance: {
     sampleNote: string;
     primaryValidationStatus: string;

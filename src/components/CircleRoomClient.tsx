@@ -3,15 +3,18 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Info,
   Lock,
   MapPin,
   Minus,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -20,12 +23,18 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
+import { BatchLifecycleCard } from "@/components/BatchLifecycleCard";
 import { CountdownBadge } from "@/components/CountdownBadge";
 import { Badge, VegIndicator } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { formatINR, MEAL_TYPE_LABELS } from "@/lib/format";
-import type { CircleDetailDTO, DemoRestaurant } from "@/lib/types";
+import { useNowMs } from "@/lib/use-now";
+import type {
+  CircleDetailDTO,
+  DemoRestaurant,
+  OrderLifecycleStage,
+} from "@/lib/types";
 
 interface CircleRoomClientProps {
   initialCircle: CircleDetailDTO;
@@ -52,8 +61,11 @@ export function CircleRoomClient({
   const [copied, setCopied] = useState(false);
   const [vegOnly, setVegOnly] = useState(false);
   const [menuQuery, setMenuQuery] = useState("");
+  const [itemNote, setItemNote] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
+  const nowMs = useNowMs();
 
   // Join form state
   const [joinName, setJoinName] = useState("");
@@ -99,6 +111,18 @@ export function CircleRoomClient({
 
   const isCaptain = activeMember?.role === "CAPTAIN";
   const isLocked = circle.status === "LOCKED";
+  const cutoffExpired =
+    circle.status === "OPEN" &&
+    nowMs !== null &&
+    new Date(circle.cutoffAt).getTime() <= nowMs;
+  const editsBlocked = isLocked || cutoffExpired;
+
+  function showSuccess(message: string) {
+    setBannerSuccess(message);
+    window.setTimeout(() => {
+      setBannerSuccess((prev) => (prev === message ? null : prev));
+    }, 4000);
+  }
 
   const filteredMenu = useMemo(() => {
     if (!restaurant) return [];
@@ -171,6 +195,11 @@ export function CircleRoomClient({
       setJoinRoom("");
       setJoinUpi("");
       setShowJoinForm(false);
+      showSuccess(
+        data.rejoined
+          ? "Welcome back! Switched to your existing circle profile."
+          : "Joined the circle! You can now add dishes under your name.",
+      );
     } catch {
       setBannerError("Network error while joining circle.");
     } finally {
@@ -178,8 +207,26 @@ export function CircleRoomClient({
     }
   }
 
+  async function handleRefresh() {
+    setBusyAction("refresh");
+    setBannerError(null);
+    try {
+      const res = await fetch(`/api/circles/${circle.code}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerError(data.error ?? "Unable to refresh circle.");
+        return;
+      }
+      if (data.circle) setCircle(data.circle);
+    } catch {
+      setBannerError("Network error while refreshing circle.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleAddMenuItem(menuItemId: string) {
-    if (!activeMember || isLocked) return;
+    if (!activeMember || editsBlocked) return;
     setBannerError(null);
     setBusyAction(`add:${menuItemId}`);
     try {
@@ -190,6 +237,7 @@ export function CircleRoomClient({
           memberId: activeMember.id,
           menuItemId,
           quantity: 1,
+          notes: itemNote.trim() || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -198,6 +246,7 @@ export function CircleRoomClient({
         return;
       }
       setCircle(data.circle);
+      if (itemNote.trim()) setItemNote("");
     } catch {
       setBannerError("Network error while adding item.");
     } finally {
@@ -206,14 +255,17 @@ export function CircleRoomClient({
   }
 
   async function handleUpdateQuantity(cartItemId: string, quantity: number) {
-    if (isLocked) return;
+    if (!activeMember || editsBlocked) return;
     setBannerError(null);
     setBusyAction(`qty:${cartItemId}`);
     try {
       const res = await fetch(`/api/circles/${circle.code}/items/${cartItemId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quantity }),
+        body: JSON.stringify({
+          quantity,
+          actorMemberId: activeMember.id,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -229,12 +281,16 @@ export function CircleRoomClient({
   }
 
   async function handleDeleteItem(cartItemId: string) {
-    if (isLocked) return;
+    if (!activeMember || editsBlocked) return;
     setBannerError(null);
     setBusyAction(`del:${cartItemId}`);
     try {
       const res = await fetch(`/api/circles/${circle.code}/items/${cartItemId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actorMemberId: activeMember.id,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -249,10 +305,13 @@ export function CircleRoomClient({
     }
   }
 
-  async function handleToggleLock(action: "LOCK" | "REOPEN") {
+  async function handleToggleLock(
+    action: "LOCK" | "REOPEN" | "EXTEND",
+    extendMinutes = 15,
+  ) {
     if (!activeMember) return;
     setBannerError(null);
-    setBusyAction("lock");
+    setBusyAction(`lock:${action}`);
     try {
       const res = await fetch(`/api/circles/${circle.code}/lock`, {
         method: "POST",
@@ -260,6 +319,7 @@ export function CircleRoomClient({
         body: JSON.stringify({
           action,
           memberId: activeMember.id,
+          ...(action === "EXTEND" ? { extendMinutes } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -268,8 +328,44 @@ export function CircleRoomClient({
         return;
       }
       setCircle(data.circle);
+      if (action === "LOCK") {
+        showSuccess("Batch locked! Fee splits are frozen and gate pickup is ready.");
+      } else if (action === "EXTEND") {
+        showSuccess(`Cutoff extended by +${extendMinutes} minutes.`);
+      } else {
+        showSuccess("Circle reopened for item additions.");
+      }
     } catch {
       setBannerError("Network error while updating circle status.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleAdvanceStage(
+    stage: Exclude<OrderLifecycleStage, "COLLECTING">,
+  ) {
+    if (!activeMember) return;
+    setBannerError(null);
+    setBusyAction(`stage:${stage}`);
+    try {
+      const res = await fetch(`/api/circles/${circle.code}/lifecycle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memberId: activeMember.id,
+          stage,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerError(data.error ?? "Unable to update lifecycle stage.");
+        return;
+      }
+      setCircle(data.circle);
+      showSuccess("Updated simulated batch stage.");
+    } catch {
+      setBannerError("Network error while updating batch stage.");
     } finally {
       setBusyAction(null);
     }
@@ -292,6 +388,28 @@ export function CircleRoomClient({
       setCircle(data.circle);
     } catch {
       setBannerError("Network error while updating settlement.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleTogglePickedUp(memberId: string, nextPickedUp: boolean) {
+    setBannerError(null);
+    setBusyAction(`pickup:${memberId}`);
+    try {
+      const res = await fetch(`/api/circles/${circle.code}/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pickedUp: nextPickedUp }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerError(data.error ?? "Unable to update pickup status.");
+        return;
+      }
+      setCircle(data.circle);
+    } catch {
+      setBannerError("Network error while updating pickup status.");
     } finally {
       setBusyAction(null);
     }
@@ -333,6 +451,12 @@ export function CircleRoomClient({
                   Locked — Ready for Consolidated Checkout
                 </Badge>
               )}
+              <Badge tone={totals.thresholdMet ? "green" : "amber"}>
+                <CheckCircle2 className="h-3 w-3" />
+                {totals.thresholdMet
+                  ? `Min batch met (${totals.activeMemberCount}/${totals.minParticipants})`
+                  : `${totals.activeMemberCount}/${totals.minParticipants} ordering to hit min batch`}
+              </Badge>
             </div>
 
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1C1917] sm:text-3xl">
@@ -364,6 +488,16 @@ export function CircleRoomClient({
                 {circle.code}
               </span>
             </div>
+            <Button
+              variant="ghost"
+              size="md"
+              loading={busyAction === "refresh"}
+              onClick={handleRefresh}
+              title="Sync latest circle items and splits"
+            >
+              <RefreshCw className="h-4 w-4" />
+              <span className="hidden sm:inline">Sync</span>
+            </Button>
             <Button variant="outline" size="md" onClick={handleCopyInvite}>
               {copied ? (
                 <>
@@ -464,6 +598,63 @@ export function CircleRoomClient({
         </div>
       )}
 
+      {bannerSuccess && (
+        <div
+          role="status"
+          className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {bannerSuccess}
+          </span>
+          <button
+            type="button"
+            onClick={() => setBannerSuccess(null)}
+            className="text-emerald-700 hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {cutoffExpired && (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-bold">Cutoff Window Reached</p>
+              <p className="mt-0.5 text-amber-900">
+                New joins and cart edits are paused. Captain{" "}
+                <strong>{circle.captainName}</strong> can extend the cutoff by +15m or lock the batch now.
+              </p>
+            </div>
+          </div>
+          {isCaptain && (
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Button
+                size="sm"
+                variant="outline"
+                loading={busyAction === "lock:EXTEND"}
+                onClick={() => handleToggleLock("EXTEND", 15)}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Extend +15m
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={totals.totalItemCount === 0}
+                loading={busyAction === "lock:LOCK"}
+                onClick={() => handleToggleLock("LOCK")}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Lock Batch
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Participant Identity Bar + Quick Join */}
       <Card className="mt-5 p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -504,7 +695,7 @@ export function CircleRoomClient({
             </div>
           </div>
 
-          {!isLocked && (
+          {!editsBlocked && (
             <Button
               variant={showJoinForm ? "ghost" : "outline"}
               size="sm"
@@ -516,7 +707,7 @@ export function CircleRoomClient({
           )}
         </div>
 
-        {showJoinForm && !isLocked && (
+        {showJoinForm && !editsBlocked && (
           <form
             onSubmit={handleJoinCircle}
             className="mt-4 grid gap-3 border-t border-[#F0EAE0] pt-4 sm:grid-cols-4"
@@ -566,9 +757,11 @@ export function CircleRoomClient({
               subtitle={
                 isLocked
                   ? "Circle is locked—menu additions are paused."
-                  : activeMember
-                    ? `Adding items as ${activeMember.displayName} (${activeMember.roomNumber})`
-                    : "Join the circle above to add dishes"
+                  : cutoffExpired
+                    ? "Cutoff window ended—awaiting Captain extend (+15m) or lock."
+                    : activeMember
+                      ? `Adding items as ${activeMember.displayName} (${activeMember.roomNumber})`
+                      : "Join the circle above to add dishes"
               }
               action={<Badge tone="neutral">Sample Menu</Badge>}
             />
@@ -585,6 +778,18 @@ export function CircleRoomClient({
                 />
               </div>
 
+              {!editsBlocked && (
+                <input
+                  type="text"
+                  value={itemNote}
+                  onChange={(e) => setItemNote(e.target.value)}
+                  maxLength={120}
+                  placeholder="Optional dish note (e.g. less spicy)"
+                  aria-label="Optional dish note"
+                  className="h-9 w-full sm:w-52 rounded-xl border border-[#E7DFD4] bg-[#FAF8F5] px-3 text-xs text-[#1C1917] placeholder:text-[#9C9288] focus:border-[#FC8019] focus:outline-none"
+                />
+              )}
+
               <button
                 type="button"
                 onClick={() => setVegOnly((v) => !v)}
@@ -600,7 +805,12 @@ export function CircleRoomClient({
             </div>
 
             <div className="divide-y divide-[#F0EAE0]">
-              {filteredMenu.length === 0 ? (
+              {!restaurant ? (
+                <div className="p-8 text-center text-sm text-[#6B645C]">
+                  Sample menu catalogue for this restaurant is unavailable in the current fixture,
+                  but existing cart items and splits remain preserved on the right.
+                </div>
+              ) : filteredMenu.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#6B645C]">
                   No dishes match your filter.
                 </div>
@@ -641,7 +851,7 @@ export function CircleRoomClient({
                           <div className="inline-flex items-center rounded-xl border border-[#FC8019] bg-[#FFF3E8]">
                             <button
                               type="button"
-                              disabled={isLocked || Boolean(isBusy)}
+                              disabled={editsBlocked || Boolean(isBusy)}
                               onClick={() =>
                                 handleUpdateQuantity(inCart.itemId, inCart.quantity - 1)
                               }
@@ -655,7 +865,7 @@ export function CircleRoomClient({
                             </span>
                             <button
                               type="button"
-                              disabled={isLocked || Boolean(isBusy)}
+                              disabled={editsBlocked || Boolean(isBusy)}
                               onClick={() =>
                                 handleUpdateQuantity(inCart.itemId, inCart.quantity + 1)
                               }
@@ -669,7 +879,7 @@ export function CircleRoomClient({
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={isLocked || !activeMember}
+                            disabled={editsBlocked || !activeMember}
                             loading={Boolean(isBusy)}
                             onClick={() => handleAddMenuItem(item.id)}
                             className="border-[#FC8019]/50 text-[#C85A05] hover:bg-[#FFF3E8]"
@@ -748,7 +958,7 @@ export function CircleRoomClient({
                         variant="outline"
                         size="md"
                         className="w-full"
-                        loading={busyAction === "lock"}
+                        loading={busyAction === "lock:REOPEN"}
                         onClick={() => handleToggleLock("REOPEN")}
                       >
                         <Unlock className="h-4 w-4" />
@@ -756,17 +966,29 @@ export function CircleRoomClient({
                       </Button>
                     </div>
                   ) : (
-                    <Button
-                      variant="secondary"
-                      size="lg"
-                      className="w-full"
-                      disabled={totals.totalItemCount === 0}
-                      loading={busyAction === "lock"}
-                      onClick={() => handleToggleLock("LOCK")}
-                    >
-                      <Lock className="h-4 w-4" />
-                      Lock Circle &amp; Freeze Split
-                    </Button>
+                    <div className="space-y-2.5">
+                      <Button
+                        variant="secondary"
+                        size="lg"
+                        className="w-full"
+                        disabled={totals.totalItemCount === 0}
+                        loading={busyAction === "lock:LOCK"}
+                        onClick={() => handleToggleLock("LOCK")}
+                      >
+                        <Lock className="h-4 w-4" />
+                        Lock Circle &amp; Freeze Split
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        loading={busyAction === "lock:EXTEND"}
+                        onClick={() => handleToggleLock("EXTEND", 15)}
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        Extend Cutoff +15 mins
+                      </Button>
+                    </div>
                   )
                 ) : (
                   <p className="rounded-xl bg-[#FAF8F5] px-3 py-2.5 text-xs text-[#6B645C]">
@@ -839,25 +1061,34 @@ export function CircleRoomClient({
                           >
                             <div className="flex min-w-0 items-center gap-1.5">
                               <VegIndicator isVeg={item.isVeg} />
-                              <span className="truncate font-medium text-[#1C1917]">
-                                {item.quantity}x {item.itemName}
-                              </span>
+                              <div className="min-w-0">
+                                <span className="block truncate font-medium text-[#1C1917]">
+                                  {item.quantity}x {item.itemName}
+                                </span>
+                                {item.notes && (
+                                  <span className="block truncate text-[10px] text-[#78716C]">
+                                    Note: {item.notes}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
                               <span className="font-semibold text-[#1C1917] tabular-nums">
                                 {formatINR(item.unitPrice * item.quantity)}
                               </span>
-                              {!isLocked && (
-                                <button
-                                  type="button"
-                                  disabled={busyAction === `del:${item.id}`}
-                                  onClick={() => handleDeleteItem(item.id)}
-                                  aria-label={`Remove ${item.itemName}`}
-                                  className="rounded p-1 text-[#8A8178] hover:bg-red-50 hover:text-red-600 cursor-pointer disabled:opacity-40"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
+                              {!editsBlocked &&
+                                activeMember &&
+                                (item.memberId === activeMember.id || isCaptain) && (
+                                  <button
+                                    type="button"
+                                    disabled={busyAction === `del:${item.id}`}
+                                    onClick={() => handleDeleteItem(item.id)}
+                                    aria-label={`Remove ${item.itemName}`}
+                                    className="rounded p-1 text-[#8A8178] hover:bg-red-50 hover:text-red-600 cursor-pointer disabled:opacity-40"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                             </div>
                           </li>
                         ))}
@@ -892,6 +1123,15 @@ export function CircleRoomClient({
           </Card>
         </div>
       </div>
+
+      {/* Batch Lifecycle Stepper & Hostel Gate Pickup Coordination */}
+      <BatchLifecycleCard
+        circle={circle}
+        isCaptain={isCaptain}
+        busyAction={busyAction}
+        onAdvanceStage={handleAdvanceStage}
+        onTogglePickedUp={handleTogglePickedUp}
+      />
     </div>
   );
 }

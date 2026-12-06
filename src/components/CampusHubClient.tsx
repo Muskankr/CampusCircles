@@ -10,6 +10,7 @@ import {
   Hash,
   MapPin,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Users,
@@ -20,7 +21,12 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatINR, MEAL_TYPE_LABELS } from "@/lib/format";
-import type { CampusGateDTO, CircleSummaryDTO, OrderLifecycleStage } from "@/lib/types";
+import type {
+  CampusGateDTO,
+  CircleSummaryDTO,
+  MealType,
+  OrderLifecycleStage,
+} from "@/lib/types";
 
 interface CampusHubClientProps {
   initialCircles: CircleSummaryDTO[];
@@ -54,8 +60,12 @@ export function CampusHubClient({
   gates,
 }: CampusHubClientProps) {
   const router = useRouter();
+  const [circles, setCircles] = useState<CircleSummaryDTO[]>(initialCircles);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [selectedGateId, setSelectedGateId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "LOCKED">("OPEN");
+  const [mealFilter, setMealFilter] = useState<"ALL" | MealType>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Join by code state
@@ -96,8 +106,9 @@ export function CampusHubClient({
 
   const filteredCircles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = initialCircles.filter((c) => {
+    const list = circles.filter((c) => {
       if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+      if (mealFilter !== "ALL" && c.mealType !== mealFilter) return false;
       if (selectedGateId !== "ALL" && c.hostelGate.id !== selectedGateId) return false;
       if (q) {
         const hay = `${c.title} ${c.restaurantName} ${c.cuisine} ${c.code} ${c.hostelGate.hostelName}`.toLowerCase();
@@ -114,12 +125,32 @@ export function CampusHubClient({
       });
     }
     return list;
-  }, [initialCircles, selectedGateId, statusFilter, searchQuery, preferredGateId]);
+  }, [circles, selectedGateId, statusFilter, mealFilter, searchQuery, preferredGateId]);
 
   const openCount = useMemo(
-    () => initialCircles.filter((c) => c.status === "OPEN").length,
-    [initialCircles],
+    () => circles.filter((c) => c.status === "OPEN").length,
+    [circles],
   );
+
+  async function handleRefreshCircles() {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const res = await fetch("/api/circles");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRefreshError(data.error ?? "Unable to refresh active circles.");
+        return;
+      }
+      if (Array.isArray(data.circles)) {
+        setCircles(data.circles);
+      }
+    } catch {
+      setRefreshError("Network error while refreshing circles.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function handleJoinByCode(e: React.FormEvent) {
     e.preventDefault();
@@ -347,19 +378,55 @@ export function CampusHubClient({
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Filter by meal window"
+            value={mealFilter}
+            onChange={(e) => setMealFilter(e.target.value as "ALL" | MealType)}
+            className="h-9 rounded-xl border border-[#E7DFD4] bg-white px-3 text-xs font-semibold text-[#1C1917] focus:border-[#FC8019] focus:outline-none"
+          >
+            <option value="ALL">All Meal Windows</option>
+            <option value="LUNCH">Lunch Drop</option>
+            <option value="SNACKS">Evening Snacks</option>
+            <option value="DINNER">Dinner Batch</option>
+            <option value="LATE_NIGHT">Late-Night Run</option>
+          </select>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A8178]" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search restaurant, dish, hostel..."
-            className="h-9 w-full rounded-xl border border-[#E7DFD4] bg-white pl-9 pr-3 text-xs text-[#1C1917] placeholder:text-[#9C9288] focus:border-[#FC8019] focus:outline-none"
-          />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative flex-1 sm:w-60">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A8178]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search restaurant, dish, hostel..."
+              className="h-9 w-full rounded-xl border border-[#E7DFD4] bg-white pl-9 pr-3 text-xs text-[#1C1917] placeholder:text-[#9C9288] focus:border-[#FC8019] focus:outline-none"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={refreshing}
+            onClick={handleRefreshCircles}
+            title="Refresh active circles"
+            className="h-9 shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Refresh</span>
+          </Button>
         </div>
       </section>
+
+      {refreshError && (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700"
+        >
+          {refreshError}
+        </div>
+      )}
 
       {/* Active Circles Grid */}
       <section className="mt-5">
@@ -377,6 +444,7 @@ export function CampusHubClient({
                 onClick={() => {
                   setSelectedGateId("ALL");
                   setStatusFilter("ALL");
+                  setMealFilter("ALL");
                   setSearchQuery("");
                 }}
               >

@@ -1,34 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { Clock } from "lucide-react";
 import { getCountdownParts } from "@/lib/format";
-
-let sharedNow = Date.now();
-const listeners = new Set<() => void>();
-let intervalStarted = false;
-
-function subscribeClock(listener: () => void) {
-  listeners.add(listener);
-  if (!intervalStarted && typeof window !== "undefined") {
-    intervalStarted = true;
-    window.setInterval(() => {
-      sharedNow = Date.now();
-      listeners.forEach((l) => l());
-    }, 1000);
-  }
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getSnapshot() {
-  return sharedNow;
-}
-
-function getServerSnapshot() {
-  return null;
-}
+import { useNowMs } from "@/lib/use-now";
 
 export function CountdownBadge({
   cutoffAt,
@@ -37,11 +11,7 @@ export function CountdownBadge({
   cutoffAt: string;
   status: "OPEN" | "LOCKED";
 }) {
-  const nowMs = useSyncExternalStore(
-    subscribeClock,
-    getSnapshot,
-    getServerSnapshot,
-  );
+  const nowMs = useNowMs();
 
   if (status === "LOCKED") {
     return (

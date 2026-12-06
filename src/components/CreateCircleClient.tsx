@@ -240,10 +240,24 @@ export function CreateCircleClient({
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#6B645C]">
                       <span>~{rest.etaMins} mins</span>
                       <span>•</span>
-                      <span>Est. delivery {formatINR(rest.baseDeliveryFee)}</span>
+                      <span>Delivery {formatINR(rest.baseDeliveryFee)}</span>
+                      <span>•</span>
+                      <span>Pkg {formatINR(rest.packagingFee)}</span>
                       <span>•</span>
                       <span>{rest.menu.length} items</span>
                     </div>
+                    {rest.tags.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {rest.tags.slice(0, 3).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-[#F3EFE9] px-2 py-0.5 text-[10px] font-semibold text-[#575049]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </button>
                 );
               })}
@@ -351,8 +365,21 @@ export function CreateCircleClient({
                       </button>
                     ))}
                   </div>
-                  <p className="mt-2 text-[11px] leading-snug text-[#78716C]">
-                    Target ordering students before batch readiness turns green.
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={minParticipants}
+                    onChange={(e) =>
+                      setMinParticipants(
+                        Math.min(10, Math.max(1, Number(e.target.value) || 2)),
+                      )
+                    }
+                    aria-label="Custom minimum participants"
+                    className="mt-2 h-10 w-full rounded-xl border border-[#DFD5C8] bg-white px-3 text-sm tabular-nums focus:border-[#FC8019] focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-[11px] leading-snug text-[#78716C]">
+                    Ordering students needed for green readiness.
                   </p>
                 </div>
 
