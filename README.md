@@ -5,6 +5,7 @@
 
 ---
 
+
 ## 1. Problem Statement
 
 On residential college campuses, dozens of students in the same hostel wing often order dinner or late-night snacks from the same nearby restaurants within the same 20–40 minute window—yet they place separate solo orders. This creates three compounding frictions:
@@ -13,11 +14,13 @@ On residential college campuses, dozens of students in the same hostel wing ofte
 2. **Hostel-gate handoff chaos:** Multiple riders arrive at staggered times at hostel security gates with limited parking and confusing call-outs.
 3. **Unreliable manual group ordering:** Ad-hoc WhatsApp threads ("anyone ordering from X?") stall because nobody wants to front-load menu collection, calculate exact splits with GST, or chase roommates for pickup and UPI settlement.
 
+
 ## 2. Target Users
 
 - **Hostel & Residential Campus Students (Joiners):** Cost-sensitive students ordering lunch, evening snacks, dinner, or late-night study meals who want to join an active batch near their hostel gate with one 6-character code.
 - **Circle Captains (Student Organizers):** Wingmates or study-group leads who initiate a batch, set the cutoff window and minimum participant threshold, lock the consolidated cart, and coordinate hostel-gate pickup.
 - **Campus Food Operations & Restaurant Partners (Insights Audience):** Stakeholders interested in aggregated, privacy-safe campus meal windows, cuisine preferences, and dish price-band demand (modeled via simulated + sample prototype telemetry).
+
 
 ## 3. Product Solution
 
@@ -29,6 +32,7 @@ On residential college campuses, dozens of students in the same hostel wing ofte
 - Once the cutoff timer ends (or the Captain locks the batch), splits freeze and the **Batch Lifecycle & Gate Pickup Manifest** tracks simulated delivery progression and individual gate handoff (`Picked Up` + `Marked Paid`).
 
 ---
+
 
 ## 4. Implemented vs. Mocked vs. Proposed Features
 
