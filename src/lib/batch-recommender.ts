@@ -262,6 +262,7 @@ export function recommendBatches(
     .sort((a, b) => b.score - a.score || a.circle.cutoffAt.localeCompare(b.circle.cutoffAt));
 }
 
+
 export function suggestOrderingWindows(
   circles: CircleSummaryDTO[],
   nowMs = Date.now(),
@@ -269,13 +270,14 @@ export function suggestOrderingWindows(
 ): OrderingWindowSuggestion[] {
   const hour = new Date(nowMs).getHours();
 
-  return WINDOW_DEFINITIONS.map((win) => {
+  return WINDOW_DEFINITIONS.map((win): OrderingWindowSuggestion => {
     const openInWindow = circles.filter(
       (c) =>
         c.status === "OPEN" &&
         c.mealType === win.mealType &&
         new Date(c.cutoffAt).getTime() > nowMs,
     );
+
     const preferredOpen = preferredGateId
       ? openInWindow.filter((c) => c.hostelGate.id === preferredGateId)
       : openInWindow;
@@ -285,14 +287,17 @@ export function suggestOrderingWindows(
       (win.mealType === "LATE_NIGHT" && (hour >= 21 || hour < 2));
 
     let reason: string;
+
     if (preferredOpen.length > 0) {
       reason = `${preferredOpen.length} active open batch(es) at your selected gate right now.`;
     } else if (openInWindow.length > 0) {
       reason = `${openInWindow.length} open batch(es) across campus; none at your selected gate yet.`;
     } else if (isCurrentOrUpcoming) {
-      reason = "Peak campus window approaching with zero open batches—ideal time to start one.";
+      reason =
+        "Peak campus window approaching with zero open batches—ideal time to start one.";
     } else {
-      reason = "Scheduled campus batching window based on hostel meal cadence.";
+      reason =
+        "Scheduled campus batching window based on hostel meal cadence.";
     }
 
     return {
@@ -300,8 +305,13 @@ export function suggestOrderingWindows(
       windowLabel: win.windowLabel,
       openCount: openInWindow.length,
       preferredGateOpenCount: preferredOpen.length,
-      recommendedAction: preferredOpen.length > 0 ? "JOIN_EXISTING" : "START_NEW",
+      recommendedAction:
+        preferredOpen.length > 0 ? "JOIN_EXISTING" : "START_NEW",
       reason,
     };
-  }).sort((a, b) => b.preferredGateOpenCount - a.preferredGateOpenCount || b.openCount - a.openCount);
+  }).sort(
+    (a, b) =>
+      b.preferredGateOpenCount - a.preferredGateOpenCount ||
+      b.openCount - a.openCount,
+  );
 }
